@@ -82,17 +82,17 @@
       OPENING_TEXT: "Real flowers die. These don't.",
       CLOSING_TEXT: "Yours, forever. ♥",
       ACCENT_THEME: "pink",
-      DURATION: 12.0,
-      FOCAL_LENGTH: 840
+      DURATION: 11.5,
+      FOCAL_LENGTH: 860
     };
 
     const THEMES = {
       pink: {
-        bgHex: "#1e0511",
-        shadow: [95, 12, 42],
-        mid: [232, 205, 212],
-        bright: [252, 240, 244],
-        spec: [215, 28, 86],
+        bgHex: "#1d0410",
+        shadow: [78, 8, 34],       // Deep crimson inner fold
+        mid: [218, 132, 162],     // Soft blush rose body
+        bright: [252, 228, 236],  // Creamy ivory highlight
+        spec: [235, 38, 102],     // Vibrant crimson-pink rim
         flowerCenter: [255, 195, 220],
         glow: "rgba(255, 110, 180, 0.55)",
         text: "rgb(252,235,244)"
@@ -120,11 +120,11 @@
     };
 
     // =========================================================================
-    // HIGH-RES ANTI-ALIASED SPRITE ATLAS (Prevents Shimmer / Aliasing)
+    // CRISP 1:1 SPRITE ATLAS (No Subpixel Shimmer!)
     // =========================================================================
     const CHARS = [".", ":", "+", "*", "#", "@", "·"];
     const SHADE_STEPS = 8;
-    const GLYPH_CELL = 32;
+    const GLYPH_CELL = 16; // Matches on-screen draw size 1:1 so glyphs never shimmer!
     let spriteAtlas = null;
     let bgGlowBuffer = null;
     let floralTextBuffer = null;
@@ -148,7 +148,7 @@
       off.height = 4 * SHADE_STEPS * GLYPH_CELL;
       const octx = off.getContext("2d");
 
-      octx.font = 'bold 22px "Courier New", monospace';
+      octx.font = 'bold 13px "Courier New", monospace';
       octx.textAlign = "center";
       octx.textBaseline = "middle";
 
@@ -159,8 +159,8 @@
 
           if (mat === 0) {
             if (shade > 0.78) rgb = mixColor(theme.bright, theme.spec, (shade - 0.78) / 0.22);
-            else if (shade > 0.32) rgb = mixColor(theme.mid, theme.bright, (shade - 0.32) / 0.46);
-            else rgb = mixColor(theme.shadow, theme.mid, shade / 0.32);
+            else if (shade > 0.35) rgb = mixColor(theme.mid, theme.bright, (shade - 0.35) / 0.43);
+            else rgb = mixColor(theme.shadow, theme.mid, shade / 0.35);
           } else if (mat === 1) {
             rgb = shade > 0.6
               ? mixColor([26, 98, 58], [68, 174, 108], (shade - 0.6) / 0.4)
@@ -185,7 +185,7 @@
     }
 
     // =========================================================================
-    // V-SYNCED CANVAS & CACHED LAYERS
+    // CANVAS & CACHED BACKGROUND LAYERS
     // =========================================================================
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d", { alpha: false });
@@ -295,7 +295,7 @@
       isMobile = width < 768;
       canvas.width = width;
       canvas.height = height;
-      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingEnabled = false;
       rebuildBackground();
     }
 
@@ -322,8 +322,8 @@
     function updatePointerTilt(clientX, clientY) {
       const nx = (clientX / width) * 2 - 1;
       const ny = (clientY / height) * 2 - 1;
-      pointer.targetRotY = nx * 0.55;
-      pointer.targetRotX = -ny * 0.35;
+      pointer.targetRotY = nx * 0.48;
+      pointer.targetRotX = ny * 0.28; // Positive = natural look down/up without flipping
     }
 
     window.addEventListener("pointerdown", (e) => {
@@ -338,9 +338,9 @@
       if (pointer.isDragging) {
         const dx = e.clientX - pointer.lastX;
         const dy = e.clientY - pointer.lastY;
-        pointer.targetRotY += dx * 0.008;
-        pointer.targetRotX -= dy * 0.006;
-        pointer.targetRotX = Math.max(-0.75, Math.min(0.75, pointer.targetRotX));
+        pointer.targetRotY += dx * 0.007;
+        pointer.targetRotX += dy * 0.005;
+        pointer.targetRotX = Math.max(-0.55, Math.min(0.65, pointer.targetRotX));
         pointer.lastX = e.clientX;
         pointer.lastY = e.clientY;
       } else if (e.pointerType === "mouse") {
@@ -411,24 +411,22 @@
     });
 
     // =========================================================================
-    // ZERO-BLINK DETERMINISTIC Z-ORDERED BOUQUET GEOMETRY
+    // TRUE 3D FRONT-FACING BOUQUET (Distinct Sculpted Roses, Zero Blinking)
     // =========================================================================
-    let ptX, ptY, ptZ, ptZBias, ptSrcX, ptSrcY, ptBloom, ptSize;
+    let ptX, ptY, ptZ, ptSrcX, ptSrcY, ptBloom, ptSize;
     let totalParticles = 0;
     let fallingPetals = [];
     let startTime = performance.now();
 
     function buildBouquet() {
       const list = [];
-      const density = isMobile ? 0.85 : 1.0;
+      const density = isMobile ? 0.82 : 0.96;
 
-      // zBias guarantees petal rims always stay cleanly in front of inner shadows
-      // so two overlapping characters NEVER swap depth order or blink!
-      function addPt(x, y, z, zBias, mat, charStr, shade, bloom, size) {
+      function addPt(x, y, z, mat, charStr, shade, bloom, size) {
         const cIdx = Math.max(0, CHARS.indexOf(charStr));
         const sIdx = Math.min(SHADE_STEPS - 1, Math.max(0, Math.round(shade * (SHADE_STEPS - 1))));
         list.push({
-          x, y, z, zBias,
+          x, y, z,
           srcX: cIdx * GLYPH_CELL,
           srcY: (mat * SHADE_STEPS + sIdx) * GLYPH_CELL,
           bloom,
@@ -436,127 +434,116 @@
         });
       }
 
-      function createRose(cx, cy, cz, radius, forwardTilt, sideTilt, bloomOrder) {
-        const petalCount = Math.round(24 * density);
+      // Build each rose in local space (opening along -Z toward camera!)
+      // Local X, Y = petal circle; Local Z = cup depth (-Z is petal rim, +Z is deep flower base)
+      function createRose(cx, cy, cz, radius, pitchX, yawY, bloomOrder) {
+        const petalCount = Math.round(20 * density);
         const goldenAngle = 2.3999632;
 
-        const cosTX = Math.cos(-forwardTilt), sinTX = Math.sin(-forwardTilt);
-        const cosTZ = Math.cos(sideTilt), sinTZ = Math.sin(sideTilt);
+        const cosP = Math.cos(pitchX), sinP = Math.sin(pitchX);
+        const cosY = Math.cos(yawY), sinY = Math.sin(yawY);
 
-        // Inner spiral center
-        const coreRings = 4;
-        for (let cr = 0; cr <= coreRings; cr++) {
-          const cf = cr / coreRings;
-          const ptsInRing = 6 + cr * 5;
-          for (let ci = 0; ci < ptsInRing; ci++) {
-            const ang = (ci / ptsInRing) * Math.PI * 2 + cr * 0.7;
-            const r = cf * radius * 0.34;
+        function place(lx, ly, lz, charStr, shade, size) {
+          // Pitch around X, then yaw around Y so rose points cleanly outward on the dome
+          const y1 = ly * cosP - lz * sinP;
+          const z1 = ly * sinP + lz * cosP;
+          const x2 = lx * cosY + z1 * sinY;
+          const z2 = -lx * sinY + z1 * cosY;
+          addPt(cx + x2, cy + y1, cz + z2, 0, charStr, shade, bloomOrder, size);
+        }
+
+        // 1. Deep crimson-pink spiral heart at center
+        for (let cr = 0; cr <= 3; cr++) {
+          const cf = cr / 3;
+          const count = 5 + cr * 4;
+          for (let ci = 0; ci < count; ci++) {
+            const ang = (ci / count) * Math.PI * 2 + cr * 0.8;
+            const r = cf * radius * 0.28;
             const lx = Math.cos(ang) * r;
-            const lz = Math.sin(ang) * r;
-            const ly = -radius * (0.42 - cf * 0.16);
-
-            const y1 = ly * cosTX - lz * sinTX;
-            const z1 = ly * sinTX + lz * cosTX;
-            const x2 = lx * cosTZ - y1 * sinTZ;
-            const y2 = lx * sinTZ + y1 * cosTZ;
-
-            const shade = cr === coreRings ? 0.92 : 0.14 + cf * 0.22;
-            const bias = cr === coreRings ? -2.2 : -0.5;
-            addPt(cx + x2, cy + y2, cz + z1, bias, 0, cr >= 3 ? "@" : "#", shade, bloomOrder, 14.5);
+            const ly = Math.sin(ang) * r;
+            const lz = radius * 0.25 - cf * 6;
+            place(lx, ly, lz, cr >= 2 ? "@" : "#", cr === 3 ? 0.92 : 0.12 + cf * 0.16, 13);
           }
         }
 
-        // Wide, overlapping cupped petals
+        // 2. Sculpted overlapping petals opening toward -Z (viewer)
         for (let p = 0; p < petalCount; p++) {
           const pFrac = p / petalCount;
           const baseTheta = p * goldenAngle;
 
-          const uSteps = Math.max(7, Math.round(9 * density));
-          const vSteps = Math.max(5, Math.round(6 * density));
+          const uSteps = Math.max(6, Math.round(8 * density));
+          const vSteps = Math.max(4, Math.round(5 * density));
 
-          const petalWidth = lerp(0.75, 1.55, pFrac);
-          const petalRadialDist = lerp(0.16, 1.15, Math.pow(pFrac, 0.78)) * radius;
-          const petalHeight = lerp(0.82, 0.44, pFrac) * radius;
-          const outwardFlare = lerp(0.22, 1.05, pFrac);
+          const petalWidth = lerp(0.72, 1.42, pFrac);
+          const maxR = lerp(0.24, 1.05, Math.pow(pFrac, 0.82)) * radius;
+          const cupDepth = lerp(0.55, 0.25, pFrac) * radius;
 
           for (let v = 0; v <= vSteps; v++) {
-            const vf = v / vSteps;
+            const vf = v / vSteps; // 0 = base of petal (+Z), 1 = outer rim (-Z)
             const isRim = v === vSteps;
 
             for (let u = 0; u <= uSteps; u++) {
               const uf = (u / uSteps) * 2 - 1;
               const edgeTaper = Math.sqrt(Math.max(0, 1 - uf * uf * 0.78));
-              const theta = baseTheta + uf * petalWidth * 0.82;
+              const theta = baseTheta + uf * petalWidth * 0.78;
 
-              const cupBulge = Math.sin(vf * Math.PI) * 0.28 * radius * pFrac;
-              const rimCurl = vf > 0.72 ? Math.pow((vf - 0.72) / 0.28, 2) * 8.5 * pFrac : 0;
+              const cupBulge = Math.sin(vf * Math.PI) * 0.22 * radius * pFrac;
+              const r = maxR * (0.28 + 0.72 * vf) * edgeTaper + cupBulge;
 
-              const r = petalRadialDist * (0.42 + 0.58 * vf * outwardFlare) + cupBulge + rimCurl;
               const lx = Math.cos(theta) * r;
-              const lz = Math.sin(theta) * r;
-              const ly = -vf * petalHeight * edgeTaper + (pFrac * radius * 0.34);
+              const ly = Math.sin(theta) * r;
+              // Rim sits closer (-Z) than base (+Z) so front always naturally occludes back!
+              const lz = (1 - vf) * cupDepth - pFrac * 6;
 
-              const y1 = ly * cosTX - lz * sinTX;
-              const z1 = ly * sinTX + lz * cosTX;
-              const x2 = lx * cosTZ - y1 * sinTZ;
-              const y2 = lx * sinTZ + y1 * cosTZ;
+              let shade = 0.20 + vf * 0.56;
+              if (isRim || vf > 0.85) shade = 0.95;
 
-              let shade = 0.22 + vf * 0.54 + pFrac * 0.06;
-              if (isRim || vf > 0.86) shade = 0.94;
-              shade = Math.max(0.06, Math.min(1.0, shade));
-
-              const charStr = (isRim || vf > 0.86)
-                ? "@"
-                : (vf > 0.45 ? "#" : "+");
-
-              // Rims get -2.0 bias so bright rims always render cleanly over dark petal bases
-              const bias = (isRim || vf > 0.86) ? -2.0 : -vf * 1.2;
-              addPt(cx + x2, cy + y2, cz + z1, bias, 0, charStr, shade, bloomOrder + pFrac * 0.08, isRim ? 16 : 15);
+              const charStr = (isRim || vf > 0.85) ? "@" : (vf > 0.45 ? "#" : "+");
+              place(lx, ly, lz, charStr, shade, isRim ? 14.5 : 13.5);
             }
           }
         }
       }
 
-      createRose(0, -126, -24, 58, 0.56, 0.0, 0.0);
-      const bouquetRoses = [
-        { x: -64, y: -112, z: -28, r: 52, ft: 0.65, st: -0.34, order: 0.08 },
-        { x:  64, y: -112, z: -28, r: 52, ft: 0.65, st:  0.34, order: 0.11 },
-        { x:   0, y: -82,  z: -48, r: 50, ft: 0.82, st:  0.0,  order: 0.14 },
-        { x: -46, y: -158, z:  4,  r: 50, ft: 0.36, st: -0.24, order: 0.18 },
-        { x:  46, y: -158, z:  4,  r: 50, ft: 0.36, st:  0.24, order: 0.21 },
-        { x:   0, y: -176, z:  22, r: 48, ft: 0.22, st:  0.0,  order: 0.24 },
-        { x: -86, y: -142, z:  2,  r: 47, ft: 0.46, st: -0.46, order: 0.27 },
-        { x:  86, y: -142, z:  2,  r: 47, ft: 0.46, st:  0.46, order: 0.30 },
-        { x: -52, y: -86,  z: -42, r: 46, ft: 0.78, st: -0.28, order: 0.33 },
-        { x:  52, y: -86,  z: -42, r: 46, ft: 0.78, st:  0.28, order: 0.36 }
+      // 9 distinct, well-spaced 3D roses arranged in a classic dome facing YOU (-Z)
+      createRose(0, -128, -32, 46, -0.25,  0.0,  0.0);  // Center hero rose
+      const domeRoses = [
+        { x: -64, y: -116, z: -24, r: 42, px: -0.20, yy: -0.45, order: 0.08 },
+        { x:  64, y: -116, z: -24, r: 42, px: -0.20, yy:  0.45, order: 0.11 },
+        { x:   0, y: -76,  z: -48, r: 42, px:  0.22, yy:  0.0,  order: 0.14 },
+        { x: -46, y: -168, z: -4,  r: 41, px: -0.55, yy: -0.30, order: 0.18 },
+        { x:  46, y: -168, z: -4,  r: 41, px: -0.55, yy:  0.30, order: 0.21 },
+        { x:   0, y: -186, z:  16, r: 40, px: -0.75, yy:  0.0,  order: 0.24 },
+        { x: -84, y: -148, z:  4,  r: 39, px: -0.40, yy: -0.62, order: 0.27 },
+        { x:  84, y: -148, z:  4,  r: 39, px: -0.40, yy:  0.62, order: 0.30 }
       ];
-      bouquetRoses.forEach(r => createRose(r.x, r.y, r.z, r.r, r.ft, r.st, r.order));
+      domeRoses.forEach(r => createRose(r.x, r.y, r.z, r.r, r.px, r.yy, r.order));
 
+      // Serrated Green Rose Leaves tucked around the dome perimeter
       const leafClusters = [
-        { x: -102, y: -114, z: -12, ax: -0.4,  az: -0.9 },
-        { x:  102, y: -114, z: -12, ax: -0.4,  az:  0.9 },
-        { x: -92,  y: -156, z:  18, ax: -0.1,  az: -0.75 },
-        { x:  92,  y: -156, z:  18, ax: -0.1,  az:  0.75 },
-        { x: -48,  y: -186, z:  36, ax:  0.15, az: -0.35 },
-        { x:  48,  y: -186, z:  36, ax:  0.15, az:  0.35 },
-        { x: -74,  y: -78,  z: -44, ax: -0.75, az: -0.58 },
-        { x:  74,  y: -78,  z: -44, ax: -0.75, az:  0.58 },
-        { x:   0,  y: -68,  z: -56, ax: -0.95, az:  0.0 }
+        { x: -104, y: -112, z: -12, ax: -0.3,  az: -0.95 },
+        { x:  104, y: -112, z: -12, ax: -0.3,  az:  0.95 },
+        { x: -94,  y: -158, z:  16, ax: -0.1,  az: -0.78 },
+        { x:  94,  y: -158, z:  16, ax: -0.1,  az:  0.78 },
+        { x: -48,  y: -192, z:  32, ax:  0.2,  az: -0.35 },
+        { x:  48,  y: -192, z:  32, ax:  0.2,  az:  0.35 },
+        { x: -64,  y: -74,  z: -44, ax: -0.65, az: -0.58 },
+        { x:  64,  y: -74,  z: -44, ax: -0.65, az:  0.58 }
       ];
 
       leafClusters.forEach((lf, idx) => {
         const lenSteps = Math.round(9 * density);
-        const widSteps = Math.round(5 * density);
+        const widSteps = Math.round(4 * density);
         const cosAX = Math.cos(lf.ax), sinAX = Math.sin(lf.ax);
         const cosAZ = Math.cos(lf.az), sinAZ = Math.sin(lf.az);
 
         for (let l = 0; l <= lenSteps; l++) {
           const t = l / lenSteps;
-          const widthEnv = Math.sin(t * Math.PI) * 26;
+          const widthEnv = Math.sin(t * Math.PI) * 24;
           for (let w = -widSteps; w <= widSteps; w++) {
             const wf = w / widSteps;
             const lx = wf * widthEnv;
-            const ly = -t * 50;
+            const ly = -t * 48;
             const lz = Math.abs(wf) * 5;
 
             const y1 = ly * cosAX - lz * sinAX;
@@ -565,40 +552,42 @@
             const y2 = lx * sinAZ + y1 * cosAZ;
 
             const isEdge = Math.abs(w) === widSteps || l === lenSteps;
-            addPt(lf.x + x2, lf.y + y2, lf.z + z1, isEdge ? -1.0 : 0.0, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.14 + idx * 0.025, 14.5);
+            addPt(lf.x + x2, lf.y + y2, lf.z + z1, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.14 + idx * 0.025, 13.5);
           }
         }
       });
 
+      // Baby's Breath Sprigs between the roses
       const sprigCenters = [
-        [-40, -134, -34], [40, -134, -34], [0, -158, -10],
-        [-62, -144, -6],  [62, -144, -6],  [-28, -102, -48],
-        [28, -102, -48],  [-78, -124, -20], [78, -124, -20]
+        [-38, -138, -32], [38, -138, -32], [0, -162, -14],
+        [-62, -146, -10], [62, -146, -10], [-34, -96, -46],
+        [34, -96, -46],   [-78, -124, -18], [78, -124, -18]
       ];
       sprigCenters.forEach((sc, idx) => {
-        const dots = Math.round(12 * density);
+        const dots = Math.round(11 * density);
         for (let d = 0; d < dots; d++) {
           const a1 = d * 2.4;
           const a2 = (d / dots) * Math.PI;
-          const rad = 10 + (d % 4) * 5;
+          const rad = 9 + (d % 4) * 4.5;
           addPt(
             sc[0] + Math.cos(a1) * Math.sin(a2) * rad,
             sc[1] + Math.cos(a2) * rad * 0.75,
             sc[2] + Math.sin(a1) * Math.sin(a2) * rad,
-            -1.5, 3, d % 2 === 0 ? "*" : "·", 0.85, 0.20 + idx * 0.025, 15
+            3, d % 2 === 0 ? "*" : "·", 0.85, 0.20 + idx * 0.025, 14
           );
         }
       });
 
+      // Ruffled Conical Wrapper (High collar behind roses, dipped in front at -Z)
       const rows = Math.round(34 * density);
       const cols = Math.round(52 * density);
       for (let r = 0; r <= rows; r++) {
         const t = r / rows;
-        const y = lerp(-148, 208, t);
+        const y = lerp(-154, 208, t);
         let baseRadius = t < 0.66
-          ? 18 + Math.pow(1 - t / 0.66, 1.45) * 136
+          ? 18 + Math.pow(1 - t / 0.66, 1.45) * 138
           : 18 + Math.pow((t - 0.66) / 0.34, 1.15) * 56;
-        const frontDip = t < 0.42 ? (1 - t / 0.42) * 52 : 0;
+        const frontDip = t < 0.44 ? (1 - t / 0.44) * 62 : 0;
 
         for (let c = 0; c < cols; c++) {
           const theta = (c / cols) * Math.PI * 2;
@@ -614,15 +603,16 @@
           const isTopRim = r <= 1;
           const shade = isTopRim ? 0.94 : Math.min(1, Math.max(0.16, 0.44 + (pleat / (pleatDepth || 1)) * 0.35 - Math.sin(theta + 0.5) * 0.2));
 
-          addPt(x, y + yOffset, z, isTopRim ? -1.5 : 0.0, 2, isTopRim ? "+" : ((r + c) % 2 === 0 ? ":" : "."), shade, 0.06 + t * 0.20, 14);
+          addPt(x, y + yOffset, z, 2, isTopRim ? "+" : ((r + c) % 2 === 0 ? ":" : "."), shade, 0.06 + t * 0.20, 13.5);
         }
       }
 
+      // Satin Double-Loop Bow & Tails on the FRONT (-Z)
       const waistY = 86;
       const bowZ = -34;
       for (let ky = -6; ky <= 6; ky += 3) {
         for (let kx = -7; kx <= 7; kx += 3.5) {
-          addPt(kx, waistY + ky, bowZ - 6 + (kx * kx + ky * ky) * 0.04, -3.0, 2, "@", 0.96, 0.18, 14.5);
+          addPt(kx, waistY + ky, bowZ - 6 + (kx * kx + ky * ky) * 0.04, 2, "@", 0.96, 0.18, 14);
         }
       }
 
@@ -635,7 +625,7 @@
 
         for (let w = -2; w <= 2; w++) {
           const isEdge = Math.abs(w) === 2;
-          addPt(bx, by + w * 3.6, bz - (2 - Math.abs(w)) * 1.4, isEdge ? -2.5 : -1.5, 2, isEdge ? "#" : "+", isEdge ? 0.96 : 0.72 + Math.cos(t) * 0.2, 0.20, 14.5);
+          addPt(bx, by + w * 3.6, bz - (2 - Math.abs(w)) * 1.4, 2, isEdge ? "#" : "+", isEdge ? 0.96 : 0.72 + Math.cos(t) * 0.2, 0.20, 14);
         }
       }
 
@@ -650,7 +640,7 @@
           for (let w = -2; w <= 2; w++) {
             if (t > 0.9 && Math.abs(w) < (t - 0.9) * 20) continue;
             const isEdge = Math.abs(w) === 2;
-            addPt(tx + w * 3.6, ty, tz, isEdge ? -2.5 : -1.5, 2, isEdge ? "#" : "+", isEdge ? 0.95 : 0.68 + (1 - t) * 0.25, 0.23 + t * 0.1, 14.5);
+            addPt(tx + w * 3.6, ty, tz, 2, isEdge ? "#" : "+", isEdge ? 0.95 : 0.68 + (1 - t) * 0.25, 0.23 + t * 0.1, 14);
           }
         }
       });
@@ -659,7 +649,6 @@
       ptX = new Float32Array(totalParticles);
       ptY = new Float32Array(totalParticles);
       ptZ = new Float32Array(totalParticles);
-      ptZBias = new Float32Array(totalParticles);
       ptSrcX = new Int16Array(totalParticles);
       ptSrcY = new Int16Array(totalParticles);
       ptBloom = new Float32Array(totalParticles);
@@ -670,7 +659,6 @@
         ptX[i] = item.x;
         ptY[i] = item.y;
         ptZ[i] = item.z;
-        ptZBias[i] = item.zBias;
         ptSrcX[i] = item.srcX;
         ptSrcY[i] = item.srcY;
         ptBloom[i] = item.bloom;
@@ -720,13 +708,13 @@
     });
 
     // =========================================================================
-    // CONTINUOUS Z-SORT WITH DETERMINISTIC TIE-BREAKER (Zero Blinking)
+    // STANDARD JS ARRAY Z-SORT + INTEGER PIXEL BLIT (100% Zero Blinking)
     // =========================================================================
     let projSX = new Float32Array(32000);
     let projSY = new Float32Array(32000);
     let projZ = new Float32Array(32000);
     let projScale = new Float32Array(32000);
-    let sortBuffer = new Int32Array(32000);
+    let sortList = [];
 
     function drawGiftTag(ax, ay, tx, ty, scale, theme, alpha) {
       if (alpha <= 0.02) return;
@@ -781,9 +769,9 @@
       pointer.currentRotX += (pointer.targetRotX - pointer.currentRotX) * 0.1;
       pointer.zoom += (pointer.targetZoom - pointer.zoom) * 0.12;
 
-      const rotY = pointer.currentRotY + Math.sin(elapsed * 0.8) * 0.08;
+      const rotY = pointer.currentRotY + Math.sin(elapsed * 0.8) * 0.06;
       const rotX = pointer.currentRotX;
-      const idleBobY = Math.sin(elapsed * 1.35) * 4.0;
+      const idleBobY = Math.sin(elapsed * 1.35) * 3.5;
 
       const minDim = Math.min(width, height);
       const baseScale = (isMobile ? minDim / 420 : minDim / 620) * pointer.zoom;
@@ -855,18 +843,18 @@
           if (depth <= 60) continue;
 
           const persp = (fov / depth) * baseScale;
-          const drawSize = 14 * persp * p.scale;
-          if (drawSize < 1.5) continue;
+          const drawSize = (14 * persp * p.scale) | 0;
+          if (drawSize < 4) continue;
 
-          const sx = centerX + x1 * persp - drawSize * 0.5;
-          const sy = centerY + y2 * persp - drawSize * 0.5;
+          const sx = (centerX + x1 * persp - (drawSize >> 1)) | 0;
+          const sy = (centerY + y2 * persp - (drawSize >> 1)) | 0;
 
           ctx.drawImage(spriteAtlas, lp.srcX, lp.srcY, GLYPH_CELL, GLYPH_CELL, sx, sy, drawSize, drawSize);
         }
       }
       ctx.globalAlpha = 1.0;
 
-      // 4. Project & Sort Bouquet Particles with Z-Bias (Eliminates all overlap flickering)
+      // 4. Project & Sort Bouquet Particles (Clean JS Array sort + integer blit = zero flicker)
       const introZoom = 1 + Math.max(0, 1 - elapsed / 2.2) * 0.65;
       const activeScale = baseScale * introZoom;
 
@@ -879,10 +867,9 @@
         projSY = new Float32Array(totalParticles);
         projZ = new Float32Array(totalParticles);
         projScale = new Float32Array(totalParticles);
-        sortBuffer = new Int32Array(totalParticles);
       }
 
-      let visibleCount = 0;
+      sortList.length = 0;
       for (let i = 0; i < totalParticles; i++) {
         const a = (progScaled - ptBloom[i]) * 8.333;
         if (a <= 0.01) continue;
@@ -893,8 +880,8 @@
         const y = ptY[i] * expand;
         const z = ptZ[i] * expand;
 
-        const x1 = x * cosY - z * sinY;
-        const z1 = x * sinY + z * cosY;
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
         const y2 = y * cosX - z1 * sinX;
         const z2 = y * sinX + z1 * cosX;
 
@@ -904,25 +891,24 @@
         const persp = (fov / depth) * activeScale;
         projSX[i] = centerX + x1 * persp;
         projSY[i] = centerY + y2 * persp;
-        projZ[i] = z2 + ptZBias[i];
+        projZ[i] = z2;
         projScale[i] = persp * alpha;
-        sortBuffer[visibleCount++] = i;
+        sortList.push(i);
       }
 
-      // Sort back-to-front with deterministic index tie-breaker
-      const activeSlice = sortBuffer.subarray(0, visibleCount);
-      activeSlice.sort((a, b) => (projZ[b] - projZ[a]) || (a - b));
+      // Standard JS Array.sort back-to-front (far +Z drawn first, near -Z drawn last)
+      sortList.sort((a, b) => (projZ[b] - projZ[a]) || (a - b));
 
-      for (let k = 0; k < visibleCount; k++) {
-        const idx = activeSlice[k];
-        const drawSize = ptSize[idx] * projScale[idx];
-        if (drawSize >= 1.5) {
-          const half = drawSize * 0.5;
+      for (let k = 0; k < sortList.length; k++) {
+        const idx = sortList[k];
+        const drawSize = (ptSize[idx] * projScale[idx]) | 0;
+        if (drawSize >= 4) {
+          const half = drawSize >> 1;
           ctx.drawImage(
             spriteAtlas,
             ptSrcX[idx], ptSrcY[idx], GLYPH_CELL, GLYPH_CELL,
-            projSX[idx] - half,
-            projSY[idx] - half,
+            (projSX[idx] | 0) - half,
+            (projSY[idx] | 0) - half,
             drawSize, drawSize
           );
         }
@@ -930,8 +916,8 @@
 
       // 5. Hanging "for BULLU" gift tag attached to front bow (-Z)
       function projSingle(x, y, z) {
-        const x1 = x * cosY - z * sinY;
-        const z1 = x * sinY + z * cosY;
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
         const y2 = y * cosX - z1 * sinX;
         const z2 = y * sinX + z1 * cosX;
         const depth = fov + z2;
