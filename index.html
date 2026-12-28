@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ASCII 3D Rose Bouquet (Zero-Lag)</title>
+  <title>HappyyyBirthdayyyyyy!</title>
   <style>
     * {
       box-sizing: border-box;
@@ -77,6 +77,8 @@
     // =========================================================================
     const CONFIG = {
       RECIPIENT_NAME: "for you",
+      BG_FLORAL_TEXT_LINE1: "HappyBirthday",
+      BG_FLORAL_TEXT_LINE2: "BULLU",
       OPENING_TEXT: "Real flowers die. These don't.",
       CLOSING_TEXT: "Yours, forever. ♥",
       ACCENT_THEME: "pink",
@@ -86,39 +88,43 @@
 
     const THEMES = {
       pink: {
-        bgHex: "#19040e",
-        shadow: [68, 6, 36],
+        bgHex: "#1c0410",
+        shadow: [62, 5, 32],
         mid: [195, 24, 102],
-        bright: [248, 88, 164],
-        spec: [255, 215, 235],
-        text: "rgb(252,232,242)"
+        bright: [250, 92, 168],
+        spec: [255, 222, 238],
+        glow: "rgba(255, 110, 180, 0.55)",
+        text: "rgb(252,235,244)"
       },
       red: {
-        bgHex: "#190306",
-        shadow: [62, 4, 10],
+        bgHex: "#1c0306",
+        shadow: [58, 4, 10],
         mid: [182, 16, 26],
-        bright: [244, 50, 64],
-        spec: [255, 190, 195],
-        text: "rgb(252,230,230)"
+        bright: [246, 52, 66],
+        spec: [255, 195, 200],
+        glow: "rgba(255, 70, 85, 0.55)",
+        text: "rgb(252,232,232)"
       },
       white: {
-        bgHex: "#12141a",
-        shadow: [78, 82, 98],
-        mid: [178, 184, 198],
-        bright: [234, 238, 246],
+        bgHex: "#13151c",
+        shadow: [76, 80, 96],
+        mid: [180, 186, 200],
+        bright: [236, 240, 248],
         spec: [255, 255, 255],
+        glow: "rgba(235, 242, 255, 0.50)",
         text: "rgb(245,248,255)"
       }
     };
 
     // =========================================================================
-    // PRE-BAKED SPRITE ATLAS + PRE-BAKED BACKGROUND GLOW
+    // PRE-BAKED SPRITE ATLAS + ANIMATED FLORAL TEXT LAYER
     // =========================================================================
     const CHARS = [".", ":", "+", "*", "#", "@", "·"];
     const SHADE_STEPS = 8;
     const GLYPH_CELL = 20;
     let spriteAtlas = null;
-    let bgBuffer = null;
+    let bgGlowBuffer = null;
+    let floralTextBuffer = null;
 
     function lerp(a, b, t) {
       return a + (b - a) * t;
@@ -176,7 +182,7 @@
     }
 
     // =========================================================================
-    // CANVAS & CACHED BACKGROUND GRADIENT (No per-frame gradient allocation!)
+    // CANVAS & CACHED LAYERS (Zero per-frame text/gradient overhead)
     // =========================================================================
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
@@ -185,24 +191,104 @@
     let height = 0;
     let isMobile = false;
 
+    function stampMiniFlower(fctx, x, y, size, theme, seed) {
+      const petals = 5;
+      const petalRadius = size * 0.38;
+
+      // Green leaf accents around each flower
+      fctx.fillStyle = "rgba(44, 142, 84, 0.58)";
+      fctx.font = `bold ${Math.max(8, (size * 0.44) | 0)}px "Courier New", monospace`;
+      fctx.fillText("+", x - size * 0.42, y + size * 0.35);
+      fctx.fillText(":", x + size * 0.42, y - size * 0.32);
+
+      // Outer flower petals
+      const midCol = `rgba(${theme.mid[0]},${theme.mid[1]},${theme.mid[2]},0.65)`;
+      const brightCol = `rgba(${theme.bright[0]},${theme.bright[1]},${theme.bright[2]},0.78)`;
+      fctx.font = `bold ${Math.max(9, (size * 0.50) | 0)}px "Courier New", monospace`;
+
+      for (let p = 0; p < petals; p++) {
+        const ang = seed + (p / petals) * Math.PI * 2;
+        const px = x + Math.cos(ang) * petalRadius;
+        const py = y + Math.sin(ang) * petalRadius;
+        fctx.fillStyle = p % 2 === 0 ? brightCol : midCol;
+        fctx.fillText(p % 2 === 0 ? "*" : "#", px, py);
+      }
+
+      // Glowing flower core
+      fctx.fillStyle = `rgba(${theme.spec[0]},${theme.spec[1]},${theme.spec[2]},0.85)`;
+      fctx.fillText("@", x, y);
+    }
+
     function rebuildBackground() {
       if (!width || !height) return;
       const theme = THEMES[CONFIG.ACCENT_THEME];
-      bgBuffer = document.createElement("canvas");
-      bgBuffer.width = width;
-      bgBuffer.height = height;
-      const bctx = bgBuffer.getContext("2d", { alpha: false });
+
+      // 1. Base radial backdrop buffer
+      bgGlowBuffer = document.createElement("canvas");
+      bgGlowBuffer.width = width;
+      bgGlowBuffer.height = height;
+      const bctx = bgGlowBuffer.getContext("2d", { alpha: false });
 
       bctx.fillStyle = "#030102";
       bctx.fillRect(0, 0, width, height);
 
       const cx = width * 0.5;
       const cy = height * 0.48;
-      const grad = bctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(width, height) * 0.6);
+      const grad = bctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(width, height) * 0.62);
       grad.addColorStop(0, theme.bgHex);
       grad.addColorStop(1, "#030102");
       bctx.fillStyle = grad;
       bctx.fillRect(0, 0, width, height);
+
+      // 2. Transparent Floral Text layer ("HappyBirthdayBULLU") for smooth reveal animation
+      floralTextBuffer = document.createElement("canvas");
+      floralTextBuffer.width = width;
+      floralTextBuffer.height = height;
+      const fctx = floralTextBuffer.getContext("2d");
+
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = width;
+      maskCanvas.height = height;
+      const mctx = maskCanvas.getContext("2d");
+
+      mctx.fillStyle = "#fff";
+      mctx.textAlign = "center";
+      mctx.textBaseline = "middle";
+
+      const line1Size = isMobile
+        ? Math.max(34, Math.min(58, (width * 0.115) | 0))
+        : Math.max(64, Math.min(126, (width * 0.088) | 0));
+      const line2Size = isMobile
+        ? Math.max(46, Math.min(78, (width * 0.165) | 0))
+        : Math.max(82, Math.min(156, (width * 0.115) | 0));
+
+      const line1Y = isMobile ? height * 0.35 : height * 0.37;
+      const line2Y = isMobile ? height * 0.50 : height * 0.55;
+
+      mctx.font = `900 ${line1Size}px "Arial Black", Impact, sans-serif`;
+      mctx.fillText(CONFIG.BG_FLORAL_TEXT_LINE1, cx, line1Y);
+
+      mctx.font = `900 ${line2Size}px "Arial Black", Impact, sans-serif`;
+      mctx.fillText(CONFIG.BG_FLORAL_TEXT_LINE2, cx, line2Y);
+
+      const imgData = mctx.getImageData(0, 0, width, height).data;
+      const step = isMobile ? 12 : 14;
+
+      fctx.textAlign = "center";
+      fctx.textBaseline = "middle";
+
+      let seed = 0;
+      for (let y = step; y < height - step; y += step) {
+        for (let x = step; x < width - step; x += step) {
+          const alpha = imgData[(y * width + x) * 4 + 3];
+          if (alpha > 128) {
+            seed += 1.37;
+            const jitterX = Math.sin(seed * 3.1) * 2.0;
+            const jitterY = Math.cos(seed * 2.7) * 2.0;
+            stampMiniFlower(fctx, x + jitterX, y + jitterY, step * 1.18, theme, seed);
+          }
+        }
+      }
     }
 
     function resize() {
@@ -272,7 +358,6 @@
       pointer.targetZoom = Math.max(0.65, Math.min(1.75, pointer.targetZoom));
     }, { passive: true });
 
-    // Two-finger pinch zoom for touchscreens
     window.addEventListener("touchstart", (e) => {
       if (e.touches.length === 2) {
         const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -327,7 +412,7 @@
     });
 
     // =========================================================================
-    // BOUQUET GEOMETRY (Optimized Particle Count + High Visual Detail)
+    // DENSE, REALISTIC BOUQUET GEOMETRY (Zero Empty Gaps + 60fps Bucket Sort)
     // =========================================================================
     let ptX, ptY, ptZ, ptSrcX, ptSrcY, ptBloom, ptSize;
     let totalParticles = 0;
@@ -336,7 +421,7 @@
 
     function buildBouquet() {
       const list = [];
-      const density = isMobile ? 0.68 : 0.85;
+      const density = isMobile ? 0.84 : 1.05;
 
       function addPt(x, y, z, mat, charStr, shade, bloom, size) {
         const cIdx = Math.max(0, CHARS.indexOf(charStr));
@@ -350,24 +435,47 @@
         });
       }
 
-      // 1. Spiral Cupped Roses
+      // 1. High-Density Spiral Cupped Roses with Solid Velvet Core
       function createRose(cx, cy, cz, radius, tiltX, tiltZ, bloomOrder) {
-        const petalCount = Math.round(18 * density);
+        const petalCount = Math.round(25 * density);
         const goldenAngle = 2.3999632;
         const cosTX = Math.cos(tiltX), sinTX = Math.sin(tiltX);
         const cosTZ = Math.cos(tiltZ), sinTZ = Math.sin(tiltZ);
 
+        // Tight inner rosebud core so there are zero see-through holes
+        const coreRings = 4;
+        for (let cr = 0; cr <= coreRings; cr++) {
+          const cf = cr / coreRings;
+          const ptsInRing = 6 + cr * 5;
+          for (let ci = 0; ci < ptsInRing; ci++) {
+            const ang = (ci / ptsInRing) * Math.PI * 2 + cr * 0.6;
+            const r = cf * radius * 0.34;
+            const lx = Math.cos(ang) * r;
+            const lz = Math.sin(ang) * r;
+            const ly = -radius * (0.45 - cf * 0.18);
+
+            const y1 = ly * cosTX - lz * sinTX;
+            const z1 = ly * sinTX + lz * cosTX;
+            const x2 = lx * cosTZ - y1 * sinTZ;
+            const y2 = lx * sinTZ + y1 * cosTZ;
+
+            const shade = 0.18 + cf * 0.45;
+            addPt(cx + x2, cy + y2, cz + z1, 0, cf > 0.7 ? "#" : ":", shade, bloomOrder, 14.5);
+          }
+        }
+
+        // Overlapping sculpted spiral petals
         for (let p = 0; p < petalCount; p++) {
           const pFrac = p / petalCount;
           const baseTheta = p * goldenAngle;
 
-          const uSteps = Math.max(5, Math.round(8 * density));
-          const vSteps = Math.max(4, Math.round(5 * density));
+          const uSteps = Math.max(7, Math.round(10 * density));
+          const vSteps = Math.max(5, Math.round(7 * density));
 
-          const petalWidth = lerp(0.55, 1.32, pFrac);
-          const petalRadialDist = lerp(0.14, 1.0, Math.pow(pFrac, 0.82)) * radius;
-          const petalHeight = lerp(0.84, 0.42, pFrac) * radius;
-          const outwardFlare = lerp(0.15, 0.92, pFrac);
+          const petalWidth = lerp(0.62, 1.42, pFrac);
+          const petalRadialDist = lerp(0.12, 1.0, Math.pow(pFrac, 0.8)) * radius;
+          const petalHeight = lerp(0.86, 0.44, pFrac) * radius;
+          const outwardFlare = lerp(0.15, 0.94, pFrac);
 
           for (let v = 0; v <= vSteps; v++) {
             const vf = v / vSteps;
@@ -375,46 +483,47 @@
 
             for (let u = 0; u <= uSteps; u++) {
               const uf = (u / uSteps) * 2 - 1;
-              const edgeTaper = Math.sqrt(Math.max(0, 1 - uf * uf * 0.85));
-              const theta = baseTheta + uf * petalWidth * 0.72;
+              const edgeTaper = Math.sqrt(Math.max(0, 1 - uf * uf * 0.82));
+              const theta = baseTheta + uf * petalWidth * 0.76;
 
-              const cupBulge = Math.sin(vf * Math.PI) * 0.24 * radius * pFrac;
-              const rimCurl = vf > 0.78 ? Math.pow((vf - 0.78) / 0.22, 2) * 7 * pFrac : 0;
+              const cupBulge = Math.sin(vf * Math.PI) * 0.25 * radius * pFrac;
+              const rimCurl = vf > 0.76 ? Math.pow((vf - 0.76) / 0.24, 2) * 7.5 * pFrac : 0;
 
-              const r = petalRadialDist * (0.45 + 0.55 * vf * outwardFlare) + cupBulge + rimCurl;
+              const r = petalRadialDist * (0.42 + 0.58 * vf * outwardFlare) + cupBulge + rimCurl;
               const lx = Math.cos(theta) * r;
               const lz = Math.sin(theta) * r;
-              const ly = -vf * petalHeight * edgeTaper + (pFrac * radius * 0.35);
+              const ly = -vf * petalHeight * edgeTaper + (pFrac * radius * 0.34);
 
               const y1 = ly * cosTX - lz * sinTX;
               const z1 = ly * sinTX + lz * cosTX;
               const x2 = lx * cosTZ - y1 * sinTZ;
               const y2 = lx * sinTZ + y1 * cosTZ;
 
-              let shade = vf * 0.68 + pFrac * 0.22 - (1 - edgeTaper) * 0.15;
-              if (isRim) shade = Math.min(1.0, shade + 0.32);
-              shade = Math.max(0.05, Math.min(1.0, shade));
+              let shade = vf * 0.68 + pFrac * 0.22 - (1 - edgeTaper) * 0.14;
+              if (isRim) shade = Math.min(1.0, shade + 0.34);
+              shade = Math.max(0.06, Math.min(1.0, shade));
 
               const charStr = isRim
-                ? (pFrac > 0.4 ? "@" : "#")
+                ? (pFrac > 0.35 ? "@" : "#")
                 : CHARS[Math.min(5, Math.floor(shade * 6))];
 
-              addPt(cx + x2, cy + y2, cz + z1, 0, charStr, shade, bloomOrder + pFrac * 0.08, isRim ? 15.5 : 14);
+              addPt(cx + x2, cy + y2, cz + z1, 0, charStr, shade, bloomOrder + pFrac * 0.08, isRim ? 16 : 15);
             }
           }
         }
       }
 
-      createRose(0, -134, 24, 52, 0.34, 0.0, 0.0);
+      // Center rose + 8 lush overlapping roses
+      createRose(0, -134, 24, 55, 0.34, 0.0, 0.0);
       const outerRoses = [
-        { x: -58, y: -118, z: 32,  r: 44, tx: 0.44, tz: -0.36, order: 0.12 },
-        { x:  58, y: -118, z: 30,  r: 44, tx: 0.44, tz:  0.36, order: 0.15 },
-        { x: -42, y: -164, z: -12, r: 43, tx: 0.14, tz: -0.24, order: 0.20 },
-        { x:  44, y: -162, z: -10, r: 43, tx: 0.14, tz:  0.24, order: 0.23 },
-        { x:   0, y: -180, z: -28, r: 42, tx: 0.04, tz:  0.0,  order: 0.27 },
-        { x: -78, y: -144, z: -6,  r: 40, tx: 0.28, tz: -0.48, order: 0.31 },
-        { x:  78, y: -144, z: -4,  r: 40, tx: 0.28, tz:  0.48, order: 0.34 },
-        { x:   0, y: -92,  z: 50,  r: 42, tx: 0.60, tz:  0.0,  order: 0.38 }
+        { x: -56, y: -118, z: 32,  r: 47, tx: 0.44, tz: -0.36, order: 0.12 },
+        { x:  56, y: -118, z: 30,  r: 47, tx: 0.44, tz:  0.36, order: 0.15 },
+        { x: -41, y: -162, z: -12, r: 46, tx: 0.14, tz: -0.24, order: 0.20 },
+        { x:  43, y: -160, z: -10, r: 46, tx: 0.14, tz:  0.24, order: 0.23 },
+        { x:   0, y: -178, z: -28, r: 45, tx: 0.04, tz:  0.0,  order: 0.27 },
+        { x: -76, y: -142, z: -6,  r: 43, tx: 0.28, tz: -0.48, order: 0.31 },
+        { x:  76, y: -142, z: -4,  r: 43, tx: 0.28, tz:  0.48, order: 0.34 },
+        { x:   0, y: -92,  z: 50,  r: 45, tx: 0.60, tz:  0.0,  order: 0.38 }
       ];
       outerRoses.forEach(r => createRose(r.x, r.y, r.z, r.r, r.tx, r.tz, r.order));
 
@@ -432,18 +541,18 @@
       ];
 
       leafClusters.forEach((lf, idx) => {
-        const lenSteps = Math.round(8 * density);
-        const widSteps = Math.round(4 * density);
+        const lenSteps = Math.round(9 * density);
+        const widSteps = Math.round(5 * density);
         const cosAX = Math.cos(lf.ax), sinAX = Math.sin(lf.ax);
         const cosAZ = Math.cos(lf.az), sinAZ = Math.sin(lf.az);
 
         for (let l = 0; l <= lenSteps; l++) {
           const t = l / lenSteps;
-          const widthEnv = Math.sin(t * Math.PI) * 24;
+          const widthEnv = Math.sin(t * Math.PI) * 26;
           for (let w = -widSteps; w <= widSteps; w++) {
             const wf = w / widSteps;
             const lx = wf * widthEnv;
-            const ly = -t * 48;
+            const ly = -t * 50;
             const lz = Math.abs(wf) * 5;
 
             const y1 = ly * cosAX - lz * sinAX;
@@ -452,7 +561,7 @@
             const y2 = lx * sinAZ + y1 * cosAZ;
 
             const isEdge = Math.abs(w) === widSteps || l === lenSteps;
-            addPt(lf.x + x2, lf.y + y2, lf.z + z1, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.16 + idx * 0.03, 14);
+            addPt(lf.x + x2, lf.y + y2, lf.z + z1, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.16 + idx * 0.03, 14.5);
           }
         }
       });
@@ -464,7 +573,7 @@
         [0, -190, -24],  [-42, -175, -18], [42, -175, -18]
       ];
       sprigCenters.forEach((sc, idx) => {
-        const dots = Math.round(10 * density);
+        const dots = Math.round(12 * density);
         for (let d = 0; d < dots; d++) {
           const a1 = d * 2.4;
           const a2 = (d / dots) * Math.PI;
@@ -473,14 +582,14 @@
             sc[0] + Math.cos(a1) * Math.sin(a2) * rad,
             sc[1] + Math.cos(a2) * rad * 0.75,
             sc[2] + Math.sin(a1) * Math.sin(a2) * rad,
-            3, d % 2 === 0 ? "*" : "·", 0.8, 0.24 + idx * 0.025, 14.5
+            3, d % 2 === 0 ? "*" : "·", 0.82, 0.24 + idx * 0.025, 15
           );
         }
       });
 
       // 3. Ruffled Conical Wrapper
-      const rows = Math.round(32 * density);
-      const cols = Math.round(50 * density);
+      const rows = Math.round(34 * density);
+      const cols = Math.round(52 * density);
       for (let r = 0; r <= rows; r++) {
         const t = r / rows;
         const y = lerp(-132, 208, t);
@@ -608,12 +717,12 @@
     // =========================================================================
     // O(N) BUCKET Z-SORT (Zero comparison sort lag when rotating!)
     // =========================================================================
-    const NUM_BUCKETS = 128; // Depth slices from Z = -320 to +320
+    const NUM_BUCKETS = 128;
     const bucketHeads = new Int32Array(NUM_BUCKETS);
-    let nextInBucket = new Int32Array(20000);
-    let projSX = new Float32Array(20000);
-    let projSY = new Float32Array(20000);
-    let projScale = new Float32Array(20000);
+    let nextInBucket = new Int32Array(30000);
+    let projSX = new Float32Array(30000);
+    let projSY = new Float32Array(30000);
+    let projScale = new Float32Array(30000);
 
     function drawGiftTag(ax, ay, tx, ty, scale, theme, alpha) {
       if (alpha <= 0.02) return;
@@ -655,7 +764,11 @@
       ctx.restore();
     }
 
-    // Adaptive stride if device drops below 50fps during interaction
+    // Smooth ease-out curve for text & floral reveal animations
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
     let lastFrameTime = performance.now();
     let stride = 1;
 
@@ -663,7 +776,6 @@
       const dt = now - lastFrameTime;
       lastFrameTime = now;
 
-      // Keep frame rate locked near 60fps on slower mobile GPUs
       if (dt > 24 && stride < 2) stride = 2;
       else if (dt < 14 && stride > 1) stride = 1;
 
@@ -671,7 +783,6 @@
       const progress = Math.min(1, elapsed / CONFIG.DURATION);
       const theme = THEMES[CONFIG.ACCENT_THEME];
 
-      // Smooth cursor/touch damping
       pointer.currentRotY += (pointer.targetRotY - pointer.currentRotY) * 0.1;
       pointer.currentRotX += (pointer.targetRotX - pointer.currentRotX) * 0.1;
       pointer.zoom += (pointer.targetZoom - pointer.zoom) * 0.12;
@@ -685,12 +796,37 @@
       const centerX = width * 0.5;
       const centerY = height * 0.53 + idleBobY;
 
-      // 1. Instant blit of pre-rendered background glow (0 gradient creation cost)
-      ctx.drawImage(bgBuffer, 0, 0);
+      // 1. Blit base radial backdrop
+      ctx.drawImage(bgGlowBuffer, 0, 0);
+
+      // 2. Animated Floral Background Text ("HappyBirthdayBULLU")
+      // Sweeps in from left-to-right with a soft scale-bloom & gentle shimmer
+      if (elapsed > 1.4 && floralTextBuffer) {
+        const revealRaw = Math.min(1, (elapsed - 1.4) / 2.6);
+        const reveal = easeOutCubic(revealRaw);
+        const pulse = 0.72 + Math.sin(elapsed * 1.8) * 0.14;
+        const floatY = Math.sin(elapsed * 1.1) * 4;
+        const textScale = 0.94 + 0.06 * reveal;
+
+        ctx.save();
+        ctx.globalAlpha = reveal * pulse;
+        ctx.translate(centerX, centerY + floatY);
+        ctx.scale(textScale, textScale);
+        ctx.translate(-centerX, -centerY);
+
+        // Smooth left-to-right sweep reveal clip
+        const clipW = width * reveal;
+        ctx.beginPath();
+        ctx.rect(0, 0, clipW, height);
+        ctx.clip();
+
+        ctx.drawImage(floralTextBuffer, 0, 0);
+        ctx.restore();
+      }
 
       const fov = CONFIG.FOCAL_LENGTH;
 
-      // 2. Render Exact ASCII-Shaded Floating Rose Petals
+      // 3. Render Exact ASCII-Shaded Floating Rose Petals
       const bgCosY = Math.cos(rotY * 0.35), bgSinY = Math.sin(rotY * 0.35);
       const bgCosX = Math.cos(rotX * 0.35), bgSinX = Math.sin(rotX * 0.35);
 
@@ -738,7 +874,7 @@
       }
       ctx.globalAlpha = 1.0;
 
-      // 3. Project & Bucket-Sort Bouquet Particles in O(N) time
+      // 4. Project & Bucket-Sort Bouquet Particles
       const introZoom = 1 + Math.max(0, 1 - elapsed / 2.4) * 0.75;
       const activeScale = baseScale * introZoom;
 
@@ -778,7 +914,6 @@
         projSY[i] = centerY + y2 * persp;
         projScale[i] = persp * alpha;
 
-        // Map z2 (-300..+300) into depth bucket (0..127, 0 = furthest back)
         let b = ((300 - z2) * 0.213) | 0;
         if (b < 0) b = 0;
         else if (b >= NUM_BUCKETS) b = NUM_BUCKETS - 1;
@@ -787,7 +922,6 @@
         bucketHeads[b] = i;
       }
 
-      // Draw from furthest bucket (0) to closest bucket (127) with zero state switches
       for (let b = 0; b < NUM_BUCKETS; b++) {
         let idx = bucketHeads[b];
         while (idx !== -1) {
@@ -806,7 +940,7 @@
         }
       }
 
-      // 4. Hanging "for you" gift tag
+      // 5. Hanging "for you" gift tag
       function projSingle(x, y, z) {
         const x1 = x * cosY - z * sinY;
         const z1 = x * sinY + z * cosY;
@@ -825,23 +959,37 @@
         drawGiftTag(bowKnot.sx, bowKnot.sy, tagPos.sx, tagPos.sy, tagPos.scale, theme, tagAlpha);
       }
 
-      // 5. Typewriter Captions
+      // 6. Animated Glowing Typewriter Captions
+      ctx.save();
       ctx.fillStyle = theme.text;
+      ctx.shadowColor = theme.glow;
+      ctx.shadowBlur = 12;
       ctx.textAlign = "center";
 
       if (elapsed > 1.0) {
         const t1 = Math.min(1, (elapsed - 1.0) / 1.7);
-        const str1 = CONFIG.OPENING_TEXT.slice(0, (CONFIG.OPENING_TEXT.length * t1) | 0);
+        const count1 = (CONFIG.OPENING_TEXT.length * t1) | 0;
+        const cursor1 = t1 < 1 && ((elapsed * 4) | 0) % 2 === 0 ? "_" : "";
+        const str1 = CONFIG.OPENING_TEXT.slice(0, count1) + cursor1;
+        const slideY1 = (1 - easeOutCubic(Math.min(1, (elapsed - 1.0) / 0.8))) * 10;
+
+        ctx.globalAlpha = Math.min(1, (elapsed - 1.0) / 0.5);
         ctx.font = `${isMobile ? 15 : 20}px "Courier New", monospace`;
-        ctx.fillText(str1, centerX, Math.max(46, centerY - 245 * baseScale));
+        ctx.fillText(str1, centerX, Math.max(46, centerY - 245 * baseScale) + slideY1);
       }
 
       if (elapsed > 7.2) {
         const t2 = Math.min(1, (elapsed - 7.2) / 1.7);
-        const str2 = CONFIG.CLOSING_TEXT.slice(0, (CONFIG.CLOSING_TEXT.length * t2) | 0);
+        const count2 = (CONFIG.CLOSING_TEXT.length * t2) | 0;
+        const cursor2 = t2 < 1 && ((elapsed * 4) | 0) % 2 === 0 ? "_" : "";
+        const str2 = CONFIG.CLOSING_TEXT.slice(0, count2) + cursor2;
+        const slideY2 = (1 - easeOutCubic(Math.min(1, (elapsed - 7.2) / 0.8))) * 10;
+
+        ctx.globalAlpha = Math.min(1, (elapsed - 7.2) / 0.5);
         ctx.font = `${isMobile ? 15 : 19}px "Courier New", monospace`;
-        ctx.fillText(str2, centerX, Math.min(height - 64, centerY + 240 * baseScale));
+        ctx.fillText(str2, centerX, Math.min(height - 64, centerY + 240 * baseScale) + slideY2);
       }
+      ctx.restore();
 
       requestAnimationFrame(render);
     }
