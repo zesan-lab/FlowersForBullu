@@ -120,11 +120,11 @@
     };
 
     // =========================================================================
-    // PRE-BAKED SPRITE ATLAS + ANIMATED FLORAL TEXT LAYER
+    // HIGH-RES ANTI-ALIASED SPRITE ATLAS (Prevents Shimmer / Aliasing)
     // =========================================================================
     const CHARS = [".", ":", "+", "*", "#", "@", "·"];
     const SHADE_STEPS = 8;
-    const GLYPH_CELL = 20;
+    const GLYPH_CELL = 32;
     let spriteAtlas = null;
     let bgGlowBuffer = null;
     let floralTextBuffer = null;
@@ -148,7 +148,7 @@
       off.height = 4 * SHADE_STEPS * GLYPH_CELL;
       const octx = off.getContext("2d");
 
-      octx.font = 'bold 14px "Courier New", monospace';
+      octx.font = 'bold 22px "Courier New", monospace';
       octx.textAlign = "center";
       octx.textBaseline = "middle";
 
@@ -295,6 +295,7 @@
       isMobile = width < 768;
       canvas.width = width;
       canvas.height = height;
+      ctx.imageSmoothingEnabled = true;
       rebuildBackground();
     }
 
@@ -410,9 +411,9 @@
     });
 
     // =========================================================================
-    // FRONT-FACING BOUQUET WITH WIDE, FULL, TWO-TONE ROSES
+    // ZERO-BLINK DETERMINISTIC Z-ORDERED BOUQUET GEOMETRY
     // =========================================================================
-    let ptX, ptY, ptZ, ptSrcX, ptSrcY, ptBloom, ptSize;
+    let ptX, ptY, ptZ, ptZBias, ptSrcX, ptSrcY, ptBloom, ptSize;
     let totalParticles = 0;
     let fallingPetals = [];
     let startTime = performance.now();
@@ -421,11 +422,13 @@
       const list = [];
       const density = isMobile ? 0.85 : 1.0;
 
-      function addPt(x, y, z, mat, charStr, shade, bloom, size) {
+      // zBias guarantees petal rims always stay cleanly in front of inner shadows
+      // so two overlapping characters NEVER swap depth order or blink!
+      function addPt(x, y, z, zBias, mat, charStr, shade, bloom, size) {
         const cIdx = Math.max(0, CHARS.indexOf(charStr));
         const sIdx = Math.min(SHADE_STEPS - 1, Math.max(0, Math.round(shade * (SHADE_STEPS - 1))));
         list.push({
-          x, y, z,
+          x, y, z, zBias,
           srcX: cIdx * GLYPH_CELL,
           srcY: (mat * SHADE_STEPS + sIdx) * GLYPH_CELL,
           bloom,
@@ -440,6 +443,7 @@
         const cosTX = Math.cos(-forwardTilt), sinTX = Math.sin(-forwardTilt);
         const cosTZ = Math.cos(sideTilt), sinTZ = Math.sin(sideTilt);
 
+        // Inner spiral center
         const coreRings = 4;
         for (let cr = 0; cr <= coreRings; cr++) {
           const cf = cr / coreRings;
@@ -457,10 +461,12 @@
             const y2 = lx * sinTZ + y1 * cosTZ;
 
             const shade = cr === coreRings ? 0.92 : 0.14 + cf * 0.22;
-            addPt(cx + x2, cy + y2, cz + z1, 0, cr >= 3 ? "@" : "#", shade, bloomOrder, 14.5);
+            const bias = cr === coreRings ? -2.2 : -0.5;
+            addPt(cx + x2, cy + y2, cz + z1, bias, 0, cr >= 3 ? "@" : "#", shade, bloomOrder, 14.5);
           }
         }
 
+        // Wide, overlapping cupped petals
         for (let p = 0; p < petalCount; p++) {
           const pFrac = p / petalCount;
           const baseTheta = p * goldenAngle;
@@ -503,7 +509,9 @@
                 ? "@"
                 : (vf > 0.45 ? "#" : "+");
 
-              addPt(cx + x2, cy + y2, cz + z1, 0, charStr, shade, bloomOrder + pFrac * 0.08, isRim ? 16 : 15);
+              // Rims get -2.0 bias so bright rims always render cleanly over dark petal bases
+              const bias = (isRim || vf > 0.86) ? -2.0 : -vf * 1.2;
+              addPt(cx + x2, cy + y2, cz + z1, bias, 0, charStr, shade, bloomOrder + pFrac * 0.08, isRim ? 16 : 15);
             }
           }
         }
@@ -557,7 +565,7 @@
             const y2 = lx * sinAZ + y1 * cosAZ;
 
             const isEdge = Math.abs(w) === widSteps || l === lenSteps;
-            addPt(lf.x + x2, lf.y + y2, lf.z + z1, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.14 + idx * 0.025, 14.5);
+            addPt(lf.x + x2, lf.y + y2, lf.z + z1, isEdge ? -1.0 : 0.0, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.14 + idx * 0.025, 14.5);
           }
         }
       });
@@ -577,7 +585,7 @@
             sc[0] + Math.cos(a1) * Math.sin(a2) * rad,
             sc[1] + Math.cos(a2) * rad * 0.75,
             sc[2] + Math.sin(a1) * Math.sin(a2) * rad,
-            3, d % 2 === 0 ? "*" : "·", 0.85, 0.20 + idx * 0.025, 15
+            -1.5, 3, d % 2 === 0 ? "*" : "·", 0.85, 0.20 + idx * 0.025, 15
           );
         }
       });
@@ -606,7 +614,7 @@
           const isTopRim = r <= 1;
           const shade = isTopRim ? 0.94 : Math.min(1, Math.max(0.16, 0.44 + (pleat / (pleatDepth || 1)) * 0.35 - Math.sin(theta + 0.5) * 0.2));
 
-          addPt(x, y + yOffset, z, 2, isTopRim ? "+" : ((r + c) % 2 === 0 ? ":" : "."), shade, 0.06 + t * 0.20, 14);
+          addPt(x, y + yOffset, z, isTopRim ? -1.5 : 0.0, 2, isTopRim ? "+" : ((r + c) % 2 === 0 ? ":" : "."), shade, 0.06 + t * 0.20, 14);
         }
       }
 
@@ -614,7 +622,7 @@
       const bowZ = -34;
       for (let ky = -6; ky <= 6; ky += 3) {
         for (let kx = -7; kx <= 7; kx += 3.5) {
-          addPt(kx, waistY + ky, bowZ - 6 + (kx * kx + ky * ky) * 0.04, 2, "@", 0.96, 0.18, 14.5);
+          addPt(kx, waistY + ky, bowZ - 6 + (kx * kx + ky * ky) * 0.04, -3.0, 2, "@", 0.96, 0.18, 14.5);
         }
       }
 
@@ -627,7 +635,7 @@
 
         for (let w = -2; w <= 2; w++) {
           const isEdge = Math.abs(w) === 2;
-          addPt(bx, by + w * 3.6, bz - (2 - Math.abs(w)) * 1.4, 2, isEdge ? "#" : "+", isEdge ? 0.96 : 0.72 + Math.cos(t) * 0.2, 0.20, 14.5);
+          addPt(bx, by + w * 3.6, bz - (2 - Math.abs(w)) * 1.4, isEdge ? -2.5 : -1.5, 2, isEdge ? "#" : "+", isEdge ? 0.96 : 0.72 + Math.cos(t) * 0.2, 0.20, 14.5);
         }
       }
 
@@ -642,7 +650,7 @@
           for (let w = -2; w <= 2; w++) {
             if (t > 0.9 && Math.abs(w) < (t - 0.9) * 20) continue;
             const isEdge = Math.abs(w) === 2;
-            addPt(tx + w * 3.6, ty, tz, 2, isEdge ? "#" : "+", isEdge ? 0.95 : 0.68 + (1 - t) * 0.25, 0.23 + t * 0.1, 14.5);
+            addPt(tx + w * 3.6, ty, tz, isEdge ? -2.5 : -1.5, 2, isEdge ? "#" : "+", isEdge ? 0.95 : 0.68 + (1 - t) * 0.25, 0.23 + t * 0.1, 14.5);
           }
         }
       });
@@ -651,6 +659,7 @@
       ptX = new Float32Array(totalParticles);
       ptY = new Float32Array(totalParticles);
       ptZ = new Float32Array(totalParticles);
+      ptZBias = new Float32Array(totalParticles);
       ptSrcX = new Int16Array(totalParticles);
       ptSrcY = new Int16Array(totalParticles);
       ptBloom = new Float32Array(totalParticles);
@@ -661,6 +670,7 @@
         ptX[i] = item.x;
         ptY[i] = item.y;
         ptZ[i] = item.z;
+        ptZBias[i] = item.zBias;
         ptSrcX[i] = item.srcX;
         ptSrcY[i] = item.srcY;
         ptBloom[i] = item.bloom;
@@ -710,14 +720,13 @@
     });
 
     // =========================================================================
-    // HIGH-PRECISION 1024-SLICE Z-BUFFER (Zero Depth Popping / Zero Blinking)
+    // CONTINUOUS Z-SORT WITH DETERMINISTIC TIE-BREAKER (Zero Blinking)
     // =========================================================================
-    const NUM_BUCKETS = 1024;
-    const bucketHeads = new Int32Array(NUM_BUCKETS);
-    let nextInBucket = new Int32Array(32000);
     let projSX = new Float32Array(32000);
     let projSY = new Float32Array(32000);
+    let projZ = new Float32Array(32000);
     let projScale = new Float32Array(32000);
+    let sortBuffer = new Int32Array(32000);
 
     function drawGiftTag(ax, ay, tx, ty, scale, theme, alpha) {
       if (alpha <= 0.02) return;
@@ -857,7 +866,7 @@
       }
       ctx.globalAlpha = 1.0;
 
-      // 4. Project & Fine-Slice Z-Sort Bouquet Particles (1024 slices = zero flicker)
+      // 4. Project & Sort Bouquet Particles with Z-Bias (Eliminates all overlap flickering)
       const introZoom = 1 + Math.max(0, 1 - elapsed / 2.2) * 0.65;
       const activeScale = baseScale * introZoom;
 
@@ -868,12 +877,12 @@
       if (projSX.length < totalParticles) {
         projSX = new Float32Array(totalParticles);
         projSY = new Float32Array(totalParticles);
+        projZ = new Float32Array(totalParticles);
         projScale = new Float32Array(totalParticles);
-        nextInBucket = new Int32Array(totalParticles);
+        sortBuffer = new Int32Array(totalParticles);
       }
 
-      bucketHeads.fill(-1);
-
+      let visibleCount = 0;
       for (let i = 0; i < totalParticles; i++) {
         const a = (progScaled - ptBloom[i]) * 8.333;
         if (a <= 0.01) continue;
@@ -895,32 +904,27 @@
         const persp = (fov / depth) * activeScale;
         projSX[i] = centerX + x1 * persp;
         projSY[i] = centerY + y2 * persp;
+        projZ[i] = z2 + ptZBias[i];
         projScale[i] = persp * alpha;
-
-        // 1024 fine depth buckets (~0.5 unit resolution) prevents layer popping
-        let b = ((280 - z2) * 1.82) | 0;
-        if (b < 0) b = 0;
-        else if (b >= NUM_BUCKETS) b = NUM_BUCKETS - 1;
-
-        nextInBucket[i] = bucketHeads[b];
-        bucketHeads[b] = i;
+        sortBuffer[visibleCount++] = i;
       }
 
-      for (let b = 0; b < NUM_BUCKETS; b++) {
-        let idx = bucketHeads[b];
-        while (idx !== -1) {
-          const drawSize = ptSize[idx] * projScale[idx];
-          if (drawSize >= 1.5) {
-            const half = drawSize * 0.5;
-            ctx.drawImage(
-              spriteAtlas,
-              ptSrcX[idx], ptSrcY[idx], GLYPH_CELL, GLYPH_CELL,
-              projSX[idx] - half,
-              projSY[idx] - half,
-              drawSize, drawSize
-            );
-          }
-          idx = nextInBucket[idx];
+      // Sort back-to-front with deterministic index tie-breaker
+      const activeSlice = sortBuffer.subarray(0, visibleCount);
+      activeSlice.sort((a, b) => (projZ[b] - projZ[a]) || (a - b));
+
+      for (let k = 0; k < visibleCount; k++) {
+        const idx = activeSlice[k];
+        const drawSize = ptSize[idx] * projScale[idx];
+        if (drawSize >= 1.5) {
+          const half = drawSize * 0.5;
+          ctx.drawImage(
+            spriteAtlas,
+            ptSrcX[idx], ptSrcY[idx], GLYPH_CELL, GLYPH_CELL,
+            projSX[idx] - half,
+            projSY[idx] - half,
+            drawSize, drawSize
+          );
         }
       }
 
