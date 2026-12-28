@@ -82,17 +82,19 @@
       OPENING_TEXT: "Real flowers die. These don't.",
       CLOSING_TEXT: "Yours, forever. ♥",
       ACCENT_THEME: "pink",
-      DURATION: 12.5,
-      FOCAL_LENGTH: 820
+      DURATION: 12.0,
+      FOCAL_LENGTH: 840
     };
 
+    // Palettes tuned for the two-tone creamy-white + deep pink-edged roses in your photo
     const THEMES = {
       pink: {
-        bgHex: "#1c0410",
-        shadow: [62, 5, 32],
-        mid: [195, 24, 102],
-        bright: [250, 92, 168],
-        spec: [255, 222, 238],
+        bgHex: "#1e0511",
+        shadow: [95, 12, 42],      // Deep crimson inner fold
+        mid: [232, 205, 212],     // Soft creamy-white petal body
+        bright: [252, 240, 244],  // Bright ivory petal highlight
+        spec: [215, 28, 86],      // Vibrant rose-pink petal edge/rim (matches photo!)
+        flowerCenter: [255, 195, 220],
         glow: "rgba(255, 110, 180, 0.55)",
         text: "rgb(252,235,244)"
       },
@@ -102,15 +104,17 @@
         mid: [182, 16, 26],
         bright: [246, 52, 66],
         spec: [255, 195, 200],
+        flowerCenter: [255, 175, 180],
         glow: "rgba(255, 70, 85, 0.55)",
         text: "rgb(252,232,232)"
       },
       white: {
         bgHex: "#13151c",
         shadow: [76, 80, 96],
-        mid: [180, 186, 200],
-        bright: [236, 240, 248],
+        mid: [185, 190, 205],
+        bright: [238, 242, 250],
         spec: [255, 255, 255],
+        flowerCenter: [255, 255, 255],
         glow: "rgba(235, 242, 255, 0.50)",
         text: "rgb(245,248,255)"
       }
@@ -155,19 +159,19 @@
           let rgb;
 
           if (mat === 0) {
-            if (shade > 0.72) rgb = mixColor(theme.bright, theme.spec, (shade - 0.72) / 0.28);
-            else if (shade > 0.35) rgb = mixColor(theme.mid, theme.bright, (shade - 0.35) / 0.37);
-            else rgb = mixColor(theme.shadow, theme.mid, shade / 0.35);
+            if (shade > 0.78) rgb = mixColor(theme.bright, theme.spec, (shade - 0.78) / 0.22);
+            else if (shade > 0.32) rgb = mixColor(theme.mid, theme.bright, (shade - 0.32) / 0.46);
+            else rgb = mixColor(theme.shadow, theme.mid, shade / 0.32);
           } else if (mat === 1) {
             rgb = shade > 0.6
               ? mixColor([26, 98, 58], [68, 174, 108], (shade - 0.6) / 0.4)
               : mixColor([12, 46, 28], [26, 98, 58], shade / 0.6);
           } else if (mat === 2) {
             rgb = shade > 0.55
-              ? mixColor([160, 156, 168], [245, 243, 250], (shade - 0.55) / 0.45)
-              : mixColor([76, 74, 82], [160, 156, 168], shade / 0.55);
+              ? mixColor([170, 166, 178], [248, 246, 252], (shade - 0.55) / 0.45)
+              : mixColor([84, 82, 90], [170, 166, 178], shade / 0.55);
           } else {
-            rgb = mixColor(theme.bright, [255, 255, 255], 0.65);
+            rgb = mixColor(theme.flowerCenter, [255, 255, 255], 0.65);
           }
 
           octx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
@@ -182,7 +186,7 @@
     }
 
     // =========================================================================
-    // CANVAS & CACHED LAYERS (Zero per-frame text/gradient overhead)
+    // CANVAS & CACHED LAYERS
     // =========================================================================
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
@@ -195,14 +199,12 @@
       const petals = 5;
       const petalRadius = size * 0.38;
 
-      // Green leaf accents around each flower
       fctx.fillStyle = "rgba(44, 142, 84, 0.58)";
       fctx.font = `bold ${Math.max(8, (size * 0.44) | 0)}px "Courier New", monospace`;
       fctx.fillText("+", x - size * 0.42, y + size * 0.35);
       fctx.fillText(":", x + size * 0.42, y - size * 0.32);
 
-      // Outer flower petals
-      const midCol = `rgba(${theme.mid[0]},${theme.mid[1]},${theme.mid[2]},0.65)`;
+      const midCol = `rgba(${theme.spec[0]},${theme.spec[1]},${theme.spec[2]},0.65)`;
       const brightCol = `rgba(${theme.bright[0]},${theme.bright[1]},${theme.bright[2]},0.78)`;
       fctx.font = `bold ${Math.max(9, (size * 0.50) | 0)}px "Courier New", monospace`;
 
@@ -214,8 +216,7 @@
         fctx.fillText(p % 2 === 0 ? "*" : "#", px, py);
       }
 
-      // Glowing flower core
-      fctx.fillStyle = `rgba(${theme.spec[0]},${theme.spec[1]},${theme.spec[2]},0.85)`;
+      fctx.fillStyle = `rgba(${theme.flowerCenter[0]},${theme.flowerCenter[1]},${theme.flowerCenter[2]},0.85)`;
       fctx.fillText("@", x, y);
     }
 
@@ -223,7 +224,6 @@
       if (!width || !height) return;
       const theme = THEMES[CONFIG.ACCENT_THEME];
 
-      // 1. Base radial backdrop buffer
       bgGlowBuffer = document.createElement("canvas");
       bgGlowBuffer.width = width;
       bgGlowBuffer.height = height;
@@ -240,7 +240,6 @@
       bctx.fillStyle = grad;
       bctx.fillRect(0, 0, width, height);
 
-      // 2. Transparent Floral Text layer ("HappyBirthdayBULLU") for smooth reveal animation
       floralTextBuffer = document.createElement("canvas");
       floralTextBuffer.width = width;
       floralTextBuffer.height = height;
@@ -323,8 +322,8 @@
     function updatePointerTilt(clientX, clientY) {
       const nx = (clientX / width) * 2 - 1;
       const ny = (clientY / height) * 2 - 1;
-      pointer.targetRotY = nx * 0.58;
-      pointer.targetRotX = -ny * 0.38;
+      pointer.targetRotY = nx * 0.55;
+      pointer.targetRotX = -ny * 0.35;
     }
 
     window.addEventListener("pointerdown", (e) => {
@@ -412,7 +411,7 @@
     });
 
     // =========================================================================
-    // DENSE, REALISTIC BOUQUET GEOMETRY (Zero Empty Gaps + 60fps Bucket Sort)
+    // FRONT-FACING BOUQUET WITH WIDE, FULL, TWO-TONE ROSES
     // =========================================================================
     let ptX, ptY, ptZ, ptSrcX, ptSrcY, ptBloom, ptSize;
     let totalParticles = 0;
@@ -421,7 +420,7 @@
 
     function buildBouquet() {
       const list = [];
-      const density = isMobile ? 0.84 : 1.05;
+      const density = isMobile ? 0.85 : 1.0;
 
       function addPt(x, y, z, mat, charStr, shade, bloom, size) {
         const cIdx = Math.max(0, CHARS.indexOf(charStr));
@@ -435,47 +434,52 @@
         });
       }
 
-      // 1. High-Density Spiral Cupped Roses with Solid Velvet Core
-      function createRose(cx, cy, cz, radius, tiltX, tiltZ, bloomOrder) {
-        const petalCount = Math.round(25 * density);
+      // Wide, lush, open-cupped rose (tilted FORWARD toward -Z camera so you see the full spiral bloom!)
+      function createRose(cx, cy, cz, radius, forwardTilt, sideTilt, bloomOrder) {
+        const petalCount = Math.round(24 * density);
         const goldenAngle = 2.3999632;
-        const cosTX = Math.cos(tiltX), sinTX = Math.sin(tiltX);
-        const cosTZ = Math.cos(tiltZ), sinTZ = Math.sin(tiltZ);
 
-        // Tight inner rosebud core so there are zero see-through holes
+        // Note: In our projection, negative Z is CLOSER to the camera.
+        // Rotating around X by -forwardTilt tips the top of the rose (-Y) forward toward the viewer (-Z)!
+        const cosTX = Math.cos(-forwardTilt), sinTX = Math.sin(-forwardTilt);
+        const cosTZ = Math.cos(sideTilt), sinTZ = Math.sin(sideTilt);
+
+        // Deep spiral crimson center bud
         const coreRings = 4;
         for (let cr = 0; cr <= coreRings; cr++) {
           const cf = cr / coreRings;
           const ptsInRing = 6 + cr * 5;
           for (let ci = 0; ci < ptsInRing; ci++) {
-            const ang = (ci / ptsInRing) * Math.PI * 2 + cr * 0.6;
+            const ang = (ci / ptsInRing) * Math.PI * 2 + cr * 0.7;
             const r = cf * radius * 0.34;
             const lx = Math.cos(ang) * r;
             const lz = Math.sin(ang) * r;
-            const ly = -radius * (0.45 - cf * 0.18);
+            const ly = -radius * (0.42 - cf * 0.16);
 
             const y1 = ly * cosTX - lz * sinTX;
             const z1 = ly * sinTX + lz * cosTX;
             const x2 = lx * cosTZ - y1 * sinTZ;
             const y2 = lx * sinTZ + y1 * cosTZ;
 
-            const shade = 0.18 + cf * 0.45;
-            addPt(cx + x2, cy + y2, cz + z1, 0, cf > 0.7 ? "#" : ":", shade, bloomOrder, 14.5);
+            // Deep rose-pink center spiral (matches photo)
+            const shade = cr === coreRings ? 0.92 : 0.14 + cf * 0.22;
+            addPt(cx + x2, cy + y2, cz + z1, 0, cr >= 3 ? "@" : "#", shade, bloomOrder, 14.5);
           }
         }
 
-        // Overlapping sculpted spiral petals
+        // Wide, overlapping cupped petals with creamy bodies & pink-tipped outer rims
         for (let p = 0; p < petalCount; p++) {
           const pFrac = p / petalCount;
           const baseTheta = p * goldenAngle;
 
-          const uSteps = Math.max(7, Math.round(10 * density));
-          const vSteps = Math.max(5, Math.round(7 * density));
+          const uSteps = Math.max(7, Math.round(9 * density));
+          const vSteps = Math.max(5, Math.round(6 * density));
 
-          const petalWidth = lerp(0.62, 1.42, pFrac);
-          const petalRadialDist = lerp(0.12, 1.0, Math.pow(pFrac, 0.8)) * radius;
-          const petalHeight = lerp(0.86, 0.44, pFrac) * radius;
-          const outwardFlare = lerp(0.15, 0.94, pFrac);
+          // Wide petal flare so roses look broad and lush like the image
+          const petalWidth = lerp(0.75, 1.55, pFrac);
+          const petalRadialDist = lerp(0.16, 1.15, Math.pow(pFrac, 0.78)) * radius;
+          const petalHeight = lerp(0.82, 0.44, pFrac) * radius;
+          const outwardFlare = lerp(0.22, 1.05, pFrac);
 
           for (let v = 0; v <= vSteps; v++) {
             const vf = v / vSteps;
@@ -483,11 +487,11 @@
 
             for (let u = 0; u <= uSteps; u++) {
               const uf = (u / uSteps) * 2 - 1;
-              const edgeTaper = Math.sqrt(Math.max(0, 1 - uf * uf * 0.82));
-              const theta = baseTheta + uf * petalWidth * 0.76;
+              const edgeTaper = Math.sqrt(Math.max(0, 1 - uf * uf * 0.78));
+              const theta = baseTheta + uf * petalWidth * 0.82;
 
-              const cupBulge = Math.sin(vf * Math.PI) * 0.25 * radius * pFrac;
-              const rimCurl = vf > 0.76 ? Math.pow((vf - 0.76) / 0.24, 2) * 7.5 * pFrac : 0;
+              const cupBulge = Math.sin(vf * Math.PI) * 0.28 * radius * pFrac;
+              const rimCurl = vf > 0.72 ? Math.pow((vf - 0.72) / 0.28, 2) * 8.5 * pFrac : 0;
 
               const r = petalRadialDist * (0.42 + 0.58 * vf * outwardFlare) + cupBulge + rimCurl;
               const lx = Math.cos(theta) * r;
@@ -499,13 +503,14 @@
               const x2 = lx * cosTZ - y1 * sinTZ;
               const y2 = lx * sinTZ + y1 * cosTZ;
 
-              let shade = vf * 0.68 + pFrac * 0.22 - (1 - edgeTaper) * 0.14;
-              if (isRim) shade = Math.min(1.0, shade + 0.34);
+              // Two-tone shading: deep shadow at base, creamy white mid-petal, vibrant pink rim
+              let shade = 0.22 + vf * 0.54 + pFrac * 0.06;
+              if (isRim || vf > 0.86) shade = 0.94;
               shade = Math.max(0.06, Math.min(1.0, shade));
 
-              const charStr = isRim
-                ? (pFrac > 0.35 ? "@" : "#")
-                : CHARS[Math.min(5, Math.floor(shade * 6))];
+              const charStr = (isRim || vf > 0.86)
+                ? "@"
+                : (vf > 0.45 ? "#" : "+");
 
               addPt(cx + x2, cy + y2, cz + z1, 0, charStr, shade, bloomOrder + pFrac * 0.08, isRim ? 16 : 15);
             }
@@ -513,31 +518,33 @@
         }
       }
 
-      // Center rose + 8 lush overlapping roses
-      createRose(0, -134, 24, 55, 0.34, 0.0, 0.0);
-      const outerRoses = [
-        { x: -56, y: -118, z: 32,  r: 47, tx: 0.44, tz: -0.36, order: 0.12 },
-        { x:  56, y: -118, z: 30,  r: 47, tx: 0.44, tz:  0.36, order: 0.15 },
-        { x: -41, y: -162, z: -12, r: 46, tx: 0.14, tz: -0.24, order: 0.20 },
-        { x:  43, y: -160, z: -10, r: 46, tx: 0.14, tz:  0.24, order: 0.23 },
-        { x:   0, y: -178, z: -28, r: 45, tx: 0.04, tz:  0.0,  order: 0.27 },
-        { x: -76, y: -142, z: -6,  r: 43, tx: 0.28, tz: -0.48, order: 0.31 },
-        { x:  76, y: -142, z: -4,  r: 43, tx: 0.28, tz:  0.48, order: 0.34 },
-        { x:   0, y: -92,  z: 50,  r: 45, tx: 0.60, tz:  0.0,  order: 0.38 }
+      // 11 wide, lush, front-facing roses arranged in a full dome (negative Z = front toward viewer!)
+      createRose(0, -126, -24, 58, 0.56, 0.0, 0.0); // Hero front-center rose
+      const bouquetRoses = [
+        { x: -64, y: -112, z: -28, r: 52, ft: 0.65, st: -0.34, order: 0.08 },
+        { x:  64, y: -112, z: -28, r: 52, ft: 0.65, st:  0.34, order: 0.11 },
+        { x:   0, y: -82,  z: -48, r: 50, ft: 0.82, st:  0.0,  order: 0.14 },
+        { x: -46, y: -158, z:  4,  r: 50, ft: 0.36, st: -0.24, order: 0.18 },
+        { x:  46, y: -158, z:  4,  r: 50, ft: 0.36, st:  0.24, order: 0.21 },
+        { x:   0, y: -176, z:  22, r: 48, ft: 0.22, st:  0.0,  order: 0.24 },
+        { x: -86, y: -142, z:  2,  r: 47, ft: 0.46, st: -0.46, order: 0.27 },
+        { x:  86, y: -142, z:  2,  r: 47, ft: 0.46, st:  0.46, order: 0.30 },
+        { x: -52, y: -86,  z: -42, r: 46, ft: 0.78, st: -0.28, order: 0.33 },
+        { x:  52, y: -86,  z: -42, r: 46, ft: 0.78, st:  0.28, order: 0.36 }
       ];
-      outerRoses.forEach(r => createRose(r.x, r.y, r.z, r.r, r.tx, r.tz, r.order));
+      bouquetRoses.forEach(r => createRose(r.x, r.y, r.z, r.r, r.ft, r.st, r.order));
 
-      // 2. Serrated Green Leaves & Baby's Breath
+      // 2. Serrated Green Leaves & Baby's Breath framing the front-facing dome
       const leafClusters = [
-        { x: -95, y: -118, z: 12,  ax: 0.3,   az: -0.9 },
-        { x:  95, y: -118, z: 12,  ax: 0.3,   az:  0.9 },
-        { x: -86, y: -158, z: -22, ax: -0.2,  az: -0.75 },
-        { x:  86, y: -158, z: -22, ax: -0.2,  az:  0.75 },
-        { x: -45, y: -188, z: -42, ax: -0.45, az: -0.35 },
-        { x:  45, y: -188, z: -42, ax: -0.45, az:  0.35 },
-        { x: -68, y: -82,  z: 48,  ax: 0.65,  az: -0.6 },
-        { x:  68, y: -82,  z: 48,  ax: 0.65,  az:  0.6 },
-        { x:   0, y: -74,  z: 62,  ax: 0.85,  az:  0.0 }
+        { x: -102, y: -114, z: -12, ax: -0.4,  az: -0.9 },
+        { x:  102, y: -114, z: -12, ax: -0.4,  az:  0.9 },
+        { x: -92,  y: -156, z:  18, ax: -0.1,  az: -0.75 },
+        { x:  92,  y: -156, z:  18, ax: -0.1,  az:  0.75 },
+        { x: -48,  y: -186, z:  36, ax:  0.15, az: -0.35 },
+        { x:  48,  y: -186, z:  36, ax:  0.15, az:  0.35 },
+        { x: -74,  y: -78,  z: -44, ax: -0.75, az: -0.58 },
+        { x:  74,  y: -78,  z: -44, ax: -0.75, az:  0.58 },
+        { x:   0,  y: -68,  z: -56, ax: -0.95, az:  0.0 }
       ];
 
       leafClusters.forEach((lf, idx) => {
@@ -561,16 +568,16 @@
             const y2 = lx * sinAZ + y1 * cosAZ;
 
             const isEdge = Math.abs(w) === widSteps || l === lenSteps;
-            addPt(lf.x + x2, lf.y + y2, lf.z + z1, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.16 + idx * 0.03, 14.5);
+            addPt(lf.x + x2, lf.y + y2, lf.z + z1, 1, isEdge ? "+" : ":", isEdge ? 0.85 : 0.35 + t * 0.35, 0.14 + idx * 0.025, 14.5);
           }
         }
       });
 
+      // Baby's breath tucked in front gaps
       const sprigCenters = [
-        [-38, -138, 36], [38, -138, 36], [0, -162, 12],
-        [-58, -148, 8],  [58, -148, 8],  [-28, -108, 52],
-        [28, -108, 52],  [-74, -128, 22], [74, -128, 22],
-        [0, -190, -24],  [-42, -175, -18], [42, -175, -18]
+        [-40, -134, -34], [40, -134, -34], [0, -158, -10],
+        [-62, -144, -6],  [62, -144, -6],  [-28, -102, -48],
+        [28, -102, -48],  [-78, -124, -20], [78, -124, -20]
       ];
       sprigCenters.forEach((sc, idx) => {
         const dots = Math.round(12 * density);
@@ -582,43 +589,47 @@
             sc[0] + Math.cos(a1) * Math.sin(a2) * rad,
             sc[1] + Math.cos(a2) * rad * 0.75,
             sc[2] + Math.sin(a1) * Math.sin(a2) * rad,
-            3, d % 2 === 0 ? "*" : "·", 0.82, 0.24 + idx * 0.025, 15
+            3, d % 2 === 0 ? "*" : "·", 0.85, 0.20 + idx * 0.025, 15
           );
         }
       });
 
-      // 3. Ruffled Conical Wrapper
+      // 3. Ruffled Conical Wrapper (High back collar behind roses, low V-dip in FRONT at -Z!)
       const rows = Math.round(34 * density);
       const cols = Math.round(52 * density);
       for (let r = 0; r <= rows; r++) {
         const t = r / rows;
-        const y = lerp(-132, 208, t);
-        let baseRadius = t < 0.64
-          ? 18 + Math.pow(1 - t / 0.64, 1.45) * 128
-          : 18 + Math.pow((t - 0.64) / 0.36, 1.15) * 54;
-        const frontDip = t < 0.35 ? (1 - t / 0.35) * 28 : 0;
+        const y = lerp(-148, 208, t);
+        let baseRadius = t < 0.66
+          ? 18 + Math.pow(1 - t / 0.66, 1.45) * 136
+          : 18 + Math.pow((t - 0.66) / 0.34, 1.15) * 56;
+        const frontDip = t < 0.42 ? (1 - t / 0.42) * 52 : 0;
 
         for (let c = 0; c < cols; c++) {
           const theta = (c / cols) * Math.PI * 2;
-          const pleatDepth = (t < 0.64 ? (1 - t / 0.64) * 14 : ((t - 0.64) / 0.36) * 8) + 2;
+          const pleatDepth = (t < 0.66 ? (1 - t / 0.66) * 15 : ((t - 0.66) / 0.34) * 8) + 2;
           const pleat = Math.sin(theta * 11 + Math.sin(t * 3) * 0.4) * pleatDepth;
           const rad = baseRadius + pleat;
           const x = Math.cos(theta) * rad;
           const z = Math.sin(theta) * rad * 0.82;
-          const yOffset = Math.sin(theta) > 0 ? Math.sin(theta) * frontDip : -Math.abs(Math.sin(theta)) * frontDip * 0.5;
-          const isTopRim = r <= 1;
-          const shade = isTopRim ? 0.92 : Math.min(1, Math.max(0.14, 0.42 + (pleat / (pleatDepth || 1)) * 0.35 + Math.sin(theta + 0.5) * 0.2));
 
-          addPt(x, y + yOffset, z, 2, isTopRim ? "+" : ((r + c) % 2 === 0 ? ":" : "."), shade, 0.08 + t * 0.22, 14);
+          // Negative Z is front! Dip the front (-Z) lower so all roses are framed in front
+          const frontFactor = -Math.sin(theta); // +1 in front (-Z), -1 in back (+Z)
+          const yOffset = frontFactor > 0 ? frontFactor * frontDip : frontFactor * frontDip * 0.35;
+
+          const isTopRim = r <= 1;
+          const shade = isTopRim ? 0.94 : Math.min(1, Math.max(0.16, 0.44 + (pleat / (pleatDepth || 1)) * 0.35 - Math.sin(theta + 0.5) * 0.2));
+
+          addPt(x, y + yOffset, z, 2, isTopRim ? "+" : ((r + c) % 2 === 0 ? ":" : "."), shade, 0.06 + t * 0.20, 14);
         }
       }
 
-      // 4. Satin Double-Loop Bow & Tails
+      // 4. Satin Double-Loop Bow & Tails placed on the FRONT (-Z) of the waist
       const waistY = 86;
-      const bowZ = 34;
+      const bowZ = -34; // Front of the cinched wrapper!
       for (let ky = -6; ky <= 6; ky += 3) {
         for (let kx = -7; kx <= 7; kx += 3.5) {
-          addPt(kx, waistY + ky, bowZ + 6 - (kx * kx + ky * ky) * 0.04, 2, "@", 0.95, 0.2, 14.5);
+          addPt(kx, waistY + ky, bowZ - 6 + (kx * kx + ky * ky) * 0.04, 2, "@", 0.96, 0.18, 14.5);
         }
       }
 
@@ -627,11 +638,11 @@
         const t = (i / loopSteps) * Math.PI * 2;
         const bx = Math.sin(t) * 76;
         const by = waistY + Math.sin(t * 2) * 24 - Math.abs(Math.sin(t)) * 6;
-        const bz = bowZ + Math.cos(t) * 10;
+        const bz = bowZ - Math.cos(t) * 10;
 
         for (let w = -2; w <= 2; w++) {
           const isEdge = Math.abs(w) === 2;
-          addPt(bx, by + w * 3.6, bz + (2 - Math.abs(w)) * 1.4, 2, isEdge ? "#" : "+", isEdge ? 0.96 : 0.72 + Math.cos(t) * 0.2, 0.22, 14.5);
+          addPt(bx, by + w * 3.6, bz - (2 - Math.abs(w)) * 1.4, 2, isEdge ? "#" : "+", isEdge ? 0.96 : 0.72 + Math.cos(t) * 0.2, 0.20, 14.5);
         }
       }
 
@@ -641,12 +652,12 @@
           const t = s / tailSteps;
           const tx = dir * (10 + t * 56 + Math.sin(t * 4.5) * 7);
           const ty = waistY + 6 + t * 104;
-          const tz = bowZ + 2 + t * 14 + Math.sin(t * 4) * 5;
+          const tz = bowZ - 2 - t * 14 - Math.sin(t * 4) * 5;
 
           for (let w = -2; w <= 2; w++) {
             if (t > 0.9 && Math.abs(w) < (t - 0.9) * 20) continue;
             const isEdge = Math.abs(w) === 2;
-            addPt(tx + w * 3.6, ty, tz, 2, isEdge ? "#" : "+", isEdge ? 0.95 : 0.68 + (1 - t) * 0.25, 0.25 + t * 0.1, 14.5);
+            addPt(tx + w * 3.6, ty, tz, 2, isEdge ? "#" : "+", isEdge ? 0.95 : 0.68 + (1 - t) * 0.25, 0.23 + t * 0.1, 14.5);
           }
         }
       });
@@ -715,20 +726,20 @@
     });
 
     // =========================================================================
-    // O(N) BUCKET Z-SORT (Zero comparison sort lag when rotating!)
+    // O(N) BUCKET Z-SORT (Zero comparison sort lag & zero blinking)
     // =========================================================================
     const NUM_BUCKETS = 128;
     const bucketHeads = new Int32Array(NUM_BUCKETS);
-    let nextInBucket = new Int32Array(30000);
-    let projSX = new Float32Array(30000);
-    let projSY = new Float32Array(30000);
-    let projScale = new Float32Array(30000);
+    let nextInBucket = new Int32Array(32000);
+    let projSX = new Float32Array(32000);
+    let projSY = new Float32Array(32000);
+    let projScale = new Float32Array(32000);
 
     function drawGiftTag(ax, ay, tx, ty, scale, theme, alpha) {
       if (alpha <= 0.02) return;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.strokeStyle = "rgba(235, 235, 242, 0.72)";
+      ctx.strokeStyle = "rgba(235, 235, 242, 0.78)";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
@@ -742,7 +753,7 @@
       const h = 28 * scale;
 
       ctx.fillStyle = "rgba(12, 10, 14, 0.92)";
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.62)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(0, -h * 0.5, w, h, 3.5);
@@ -764,21 +775,11 @@
       ctx.restore();
     }
 
-    // Smooth ease-out curve for text & floral reveal animations
     function easeOutCubic(t) {
       return 1 - Math.pow(1 - t, 3);
     }
 
-    let lastFrameTime = performance.now();
-    let stride = 1;
-
     function render(now) {
-      const dt = now - lastFrameTime;
-      lastFrameTime = now;
-
-      if (dt > 24 && stride < 2) stride = 2;
-      else if (dt < 14 && stride > 1) stride = 1;
-
       const elapsed = (now - startTime) / 1000;
       const progress = Math.min(1, elapsed / CONFIG.DURATION);
       const theme = THEMES[CONFIG.ACCENT_THEME];
@@ -787,9 +788,9 @@
       pointer.currentRotX += (pointer.targetRotX - pointer.currentRotX) * 0.1;
       pointer.zoom += (pointer.targetZoom - pointer.zoom) * 0.12;
 
-      const rotY = pointer.currentRotY + Math.sin(elapsed * 0.8) * 0.1;
+      const rotY = pointer.currentRotY + Math.sin(elapsed * 0.8) * 0.08;
       const rotX = pointer.currentRotX;
-      const idleBobY = Math.sin(elapsed * 1.35) * 4.5;
+      const idleBobY = Math.sin(elapsed * 1.35) * 4.0;
 
       const minDim = Math.min(width, height);
       const baseScale = (isMobile ? minDim / 420 : minDim / 620) * pointer.zoom;
@@ -800,12 +801,11 @@
       ctx.drawImage(bgGlowBuffer, 0, 0);
 
       // 2. Animated Floral Background Text ("HappyBirthdayBULLU")
-      // Sweeps in from left-to-right with a soft scale-bloom & gentle shimmer
-      if (elapsed > 1.4 && floralTextBuffer) {
-        const revealRaw = Math.min(1, (elapsed - 1.4) / 2.6);
+      if (elapsed > 1.2 && floralTextBuffer) {
+        const revealRaw = Math.min(1, (elapsed - 1.2) / 2.5);
         const reveal = easeOutCubic(revealRaw);
-        const pulse = 0.72 + Math.sin(elapsed * 1.8) * 0.14;
-        const floatY = Math.sin(elapsed * 1.1) * 4;
+        const pulse = 0.76 + Math.sin(elapsed * 1.6) * 0.10;
+        const floatY = Math.sin(elapsed * 1.1) * 3.5;
         const textScale = 0.94 + 0.06 * reveal;
 
         ctx.save();
@@ -814,7 +814,6 @@
         ctx.scale(textScale, textScale);
         ctx.translate(-centerX, -centerY);
 
-        // Smooth left-to-right sweep reveal clip
         const clipW = width * reveal;
         ctx.beginPath();
         ctx.rect(0, 0, clipW, height);
@@ -863,19 +862,19 @@
           if (depth <= 60) continue;
 
           const persp = (fov / depth) * baseScale;
-          const drawSize = (14 * persp * p.scale) | 0;
+          const drawSize = 14 * persp * p.scale;
           if (drawSize < 4) continue;
 
-          const sx = (centerX + x1 * persp - drawSize * 0.5) | 0;
-          const sy = (centerY + y2 * persp - drawSize * 0.5) | 0;
+          const sx = centerX + x1 * persp - drawSize * 0.5;
+          const sy = centerY + y2 * persp - drawSize * 0.5;
 
           ctx.drawImage(spriteAtlas, lp.srcX, lp.srcY, GLYPH_CELL, GLYPH_CELL, sx, sy, drawSize, drawSize);
         }
       }
       ctx.globalAlpha = 1.0;
 
-      // 4. Project & Bucket-Sort Bouquet Particles
-      const introZoom = 1 + Math.max(0, 1 - elapsed / 2.4) * 0.75;
+      // 4. Project & Bucket-Sort Bouquet Particles (Every particle drawn every frame = zero blinking)
+      const introZoom = 1 + Math.max(0, 1 - elapsed / 2.2) * 0.65;
       const activeScale = baseScale * introZoom;
 
       const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
@@ -891,7 +890,7 @@
 
       bucketHeads.fill(-1);
 
-      for (let i = 0; i < totalParticles; i += stride) {
+      for (let i = 0; i < totalParticles; i++) {
         const a = (progScaled - ptBloom[i]) * 8.333;
         if (a <= 0.05) continue;
         const alpha = a > 1 ? 1 : a;
@@ -925,14 +924,14 @@
       for (let b = 0; b < NUM_BUCKETS; b++) {
         let idx = bucketHeads[b];
         while (idx !== -1) {
-          const drawSize = (ptSize[idx] * projScale[idx]) | 0;
+          const drawSize = ptSize[idx] * projScale[idx];
           if (drawSize >= 4) {
-            const half = drawSize >> 1;
+            const half = drawSize * 0.5;
             ctx.drawImage(
               spriteAtlas,
               ptSrcX[idx], ptSrcY[idx], GLYPH_CELL, GLYPH_CELL,
-              (projSX[idx] | 0) - half,
-              (projSY[idx] | 0) - half,
+              projSX[idx] - half,
+              projSY[idx] - half,
               drawSize, drawSize
             );
           }
@@ -940,7 +939,7 @@
         }
       }
 
-      // 5. Hanging "for you" gift tag
+      // 5. Hanging "for you" gift tag attached to front bow (-Z)
       function projSingle(x, y, z) {
         const x1 = x * cosY - z * sinY;
         const z1 = x * sinY + z * cosY;
@@ -952,9 +951,9 @@
         return { sx: centerX + x1 * persp, sy: centerY + y2 * persp, scale: persp };
       }
 
-      const bowKnot = projSingle(14, 92, 42);
-      const tagPos = projSingle(46, 118, 54);
-      const tagAlpha = Math.min(1, Math.max(0, (elapsed - 1.6) / 0.7));
+      const bowKnot = projSingle(14, 92, -42);
+      const tagPos = projSingle(46, 118, -54);
+      const tagAlpha = Math.min(1, Math.max(0, (elapsed - 1.4) / 0.7));
       if (bowKnot && tagPos) {
         drawGiftTag(bowKnot.sx, bowKnot.sy, tagPos.sx, tagPos.sy, tagPos.scale, theme, tagAlpha);
       }
